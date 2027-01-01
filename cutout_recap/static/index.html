@@ -48,6 +48,7 @@
     <h1><span>cutout</span>-recap</h1>
     <span class="count" id="count"></span>
     <div class="spacer"></div>
+    <label class="opt">Videos <select id="split"></select></label>
     <label class="opt">Format <select id="format"></select></label>
     <label class="opt"><input type="checkbox" id="stamp" checked> Date stamp</label>
     <label class="opt">Speed
@@ -62,9 +63,9 @@
   <section id="result">
     <video id="video" controls loop playsinline></video>
     <div>
-      <h2 style="margin:0 0 8px;font-size:17px">Your recap</h2>
+      <h2 style="margin:0 0 8px;font-size:17px" id="resultTitle">Your recap</h2>
       <p class="hint">Watch it through. To change it, remove photos, add more, or fix a date below, then press <b>Make video</b> again.</p>
-      <a class="btn" id="download" href="#">Download MP4</a>
+      <div id="videos" style="display:flex;gap:8px;flex-wrap:wrap"></div>
     </div>
   </section>
   <div id="drop">
@@ -87,6 +88,10 @@ async function load() {
     r.formats.forEach(f => { const o = new Option(f.label, f.key); o.title = f.size; sel.add(o); });
     sel.value = localStorage.format || "ig-post";
     sel.onchange = () => localStorage.format = sel.value;
+    const sp = $("#split");
+    r.splits.forEach(f => sp.add(new Option(f.label, f.key)));
+    sp.value = localStorage.split || "year";
+    sp.onchange = () => localStorage.split = sp.value;
   }
   $("#count").textContent = `${photos.length} photo${photos.length === 1 ? "" : "s"} · cutouts: ${r.backend === "vision" ? "Apple Vision" : "rembg"}`;
   const list = $("#list"); list.innerHTML = "";
@@ -133,7 +138,7 @@ document.addEventListener("drop", e => upload(e.dataTransfer.files));
 $("#makeBtn").onclick = async () => {
   if (!photos.length) return alert("Add some photos first.");
   const r = await fetch("/api/render", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({stamp: $("#stamp").checked, beat: +$("#beat").value, format: $("#format").value})});
+    body: JSON.stringify({stamp: $("#stamp").checked, beat: +$("#beat").value, format: $("#format").value, split: $("#split").value})});
   if (!r.ok) return alert((await r.json()).error);
   $("#makeBtn").disabled = true; $("#progress").style.display = "block"; poll();
 };
@@ -145,8 +150,16 @@ async function poll() {
   if (j.state === "running") return setTimeout(poll, 500);
   $("#makeBtn").disabled = false; $("#progress").style.display = "none";
   if (j.state === "error") return alert("Couldn't make the video: " + j.error);
-  $("#video").src = `/out/${j.video}?v=${j.version}`;
-  $("#download").href = `/out/${j.video}?download`;
+  const box = $("#videos"); box.innerHTML = "";
+  $("#resultTitle").textContent = j.videos.length > 1 ? `Your recap: ${j.videos.length} videos` : "Your recap";
+  j.videos.forEach((v, i) => {
+    const play = document.createElement("button"); play.textContent = `▶ ${v.period}`;
+    play.onclick = () => { $("#video").src = `/out/${v.name}?v=${j.version}`; $("#video").play(); };
+    const dl = document.createElement("a"); dl.className = "btn"; dl.href = `/out/${v.name}?download`;
+    dl.textContent = j.videos.length > 1 ? `Download ${v.period}` : "Download MP4";
+    box.append(...(j.videos.length > 1 ? [play, dl] : [dl]));
+    if (!i) $("#video").src = `/out/${v.name}?v=${j.version}`;
+  });
   $("#result").style.display = "flex"; $("#result").scrollIntoView({behavior: "smooth"});
 }
 load();

@@ -2,7 +2,7 @@
 
   cutout-recap                          open the web app (project in ~/CutoutRecap)
   cutout-recap --project ~/Recap2027    open the web app on another project folder
-  cutout-recap make PHOTOS_DIR -o recap.mp4 [--format ig-post] [--gif recap.gif] [--no-stamp] [--beat 7]
+  cutout-recap make PHOTOS_DIR -o recap.mp4 [--split year|quarter|month] [--format ig-post] [--gif recap.gif] [--no-stamp] [--beat 7]
   cutout-recap formats                  list output formats
 """
 import argparse, os, sys, tempfile, webbrowser
@@ -20,6 +20,8 @@ def main(argv=None):
     mk.add_argument("--gif", help="also write a GIF preview here")
     mk.add_argument("--no-stamp", action="store_true", help="leave out the date stamp")
     mk.add_argument("--format", default="ig-post", help="output format (see: cutout-recap formats)")
+    mk.add_argument("--split", default="year", choices=["year", "quarter", "month"],
+                    help="one video per year (default), quarter or month; with several, the period is added to each file name")
     mk.add_argument("--beat", type=int, default=7, help="frames per step at 24 fps (default 7, about 0.3 s)")
     sub.add_parser("formats", help="list output formats")
     a = ap.parse_args(argv)
@@ -34,23 +36,28 @@ def main(argv=None):
         import shutil
         from .project import Project
         from . import render
+        from .render import FORMATS
+        if a.format not in FORMATS:
+            sys.exit(f"unknown format {a.format!r}; choose from: {', '.join(FORMATS)}")
+        wrote = []
         with tempfile.TemporaryDirectory() as tmp:
             proj = Project(tmp)
             for f in sorted(os.listdir(a.photos_dir)):
                 p = os.path.join(a.photos_dir, f)
                 if os.path.isfile(p) and not proj.add(p, f) and not f.startswith("."):
                     print("skipped (not a photo):", f, file=sys.stderr)
-            from .render import FORMATS
-            if a.format not in FORMATS:
-                sys.exit(f"unknown format {a.format!r}; choose from: {', '.join(FORMATS)}")
             print(f"{len(proj.photos())} photos, oldest first, {FORMATS[a.format][0]}")
-            out = proj.render(beat=a.beat, date_stamp=not a.no_stamp, fmt=a.format,
-                              progress=lambda s, d, t: print(f"\r{s}: {d}/{t}   ", end="", flush=True))
+            outs = proj.render(beat=a.beat, date_stamp=not a.no_stamp, fmt=a.format, split=a.split,
+                               progress=lambda s, d, t: print(f"\r{s}: {d}/{t}   ", end="", flush=True))
             print()
-            shutil.copyfile(out, a.out)
-            if a.gif:
-                render.write_gif(a.out, a.gif)
-        print("wrote", a.out, *( [a.gif] if a.gif else [] ))
+            def named(path, period):  # recap.mp4 -> recap-2026-Q1.mp4 when there are several videos
+                stem, ext = os.path.splitext(path)
+                return path if len(outs) == 1 else f"{stem}-{period}{ext}"
+            for period, out in outs:
+                shutil.copyfile(out, named(a.out, period)); wrote.append(named(a.out, period))
+                if a.gif:
+                    render.write_gif(named(a.out, period), named(a.gif, period)); wrote.append(named(a.gif, period))
+        print("wrote", *wrote)
         return
 
     from .app import create_app

@@ -1,7 +1,7 @@
 """Local web app: upload photos, review them in date order, fix dates, remove/add, render and download."""
 import datetime, os, tempfile, threading
 from flask import Flask, jsonify, request, send_from_directory, abort
-from .project import Project
+from .project import Project, SPLITS
 from .cutout import backend
 from .render import FORMATS
 
@@ -12,7 +12,7 @@ def create_app(project_dir):
     app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 ** 3  # 2 GB per upload batch
     proj = Project(project_dir)
-    job = {"state": "idle", "stage": "", "done": 0, "total": 0, "error": None, "version": 0, "video": None}
+    job = {"state": "idle", "stage": "", "done": 0, "total": 0, "error": None, "version": 0, "videos": []}
 
     @app.get("/")
     def index():
@@ -21,7 +21,8 @@ def create_app(project_dir):
     @app.get("/api/photos")
     def photos():
         return jsonify({"photos": proj.photos(), "backend": backend(), "project": proj.root,
-                        "formats": [{"key": k, "label": v[0], "size": f"{v[1]}×{v[2]}"} for k, v in FORMATS.items()]})
+                        "formats": [{"key": k, "label": v[0], "size": f"{v[1]}×{v[2]}"} for k, v in FORMATS.items()],
+                        "splits": [{"key": k, "label": v[0]} for k, v in SPLITS.items()]})
 
     @app.post("/api/photos")
     def upload():
@@ -66,13 +67,18 @@ def create_app(project_dir):
         fmt = opts.get("format", "ig-post")
         if fmt not in FORMATS:
             return jsonify(error=f"Unknown format {fmt}"), 400
+        split = opts.get("split", "year")
+        if split not in SPLITS:
+            return jsonify(error=f"Unknown split {split}"), 400
 
         def run():
             def progress(stage, done, total):
                 job.update(stage=stage, done=done, total=total)
             try:
-                out = proj.render(beat=beat, date_stamp=bool(opts.get("stamp", True)), progress=progress, fmt=fmt)
-                job.update(state="done", version=job["version"] + 1, video=os.path.basename(out))
+                outs = proj.render(beat=beat, date_stamp=bool(opts.get("stamp", True)), progress=progress,
+                                   fmt=fmt, split=split)
+                job.update(state="done", version=job["version"] + 1,
+                           videos=[{"period": k, "name": os.path.basename(o)} for k, o in outs])
             except Exception as e:  # report any failure to the page instead of dying silently
                 job.update(state="error", error=str(e))
 
