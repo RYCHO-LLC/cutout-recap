@@ -3,6 +3,7 @@ import datetime, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from PIL import Image
 from cutout_recap import render
+from cutout_recap.project import SPLITS
 
 
 def test():
@@ -35,6 +36,11 @@ def test():
         assert render.taken_at(p) == datetime.datetime(2025, 7, 4, 16, 22)
         q = os.path.join(tmp, "b.jpg"); Image.new("RGB", (10, 10)).save(q)
         assert render.taken_at(q, fallback=d) == d
+    # splitting into videos by period
+    period = lambda split, d: SPLITS[split][1](d)
+    assert [period("quarter", f"2026-{m:02d}-15T12:00:00") for m in (1, 3, 4, 6, 7, 9, 10, 12)] == \
+        ["2026-Q1"] * 2 + ["2026-Q2"] * 2 + ["2026-Q3"] * 2 + ["2026-Q4"] * 2
+    assert period("month", "2026-09-04T19:15:52") == "2026-09" and period("year", "2026-09-04T19:15:52") == "2026"
     print("ok")
 
 

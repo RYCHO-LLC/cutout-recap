@@ -19,6 +19,10 @@ corner. The result is a silent MP4 sized for where you'll post it: add music in 
 - **Handles any photo shape.** Portrait photos fill the frame; landscape photos show in full with black bars.
 - **Stays private.** Everything runs locally. Your photos are never uploaded anywhere.
 
+- **One video, or one per quarter or month.** Pick **Videos** before rendering: one per year (default), one per
+  quarter (Jan–Mar, Apr–Jun, …) or one per month. Shorter videos help with posts that have a length limit: at the
+  default speed, a quarter of about 60–75 photos comes to roughly 35–45 seconds.
+
 - **Sizes for where you post.** Pick the format before rendering:
 
 | Format | Size | Shape |
@@ -66,7 +70,8 @@ Your browser opens the app (at `http://127.0.0.1:8765`, reachable only from your
 
 1. Drag in your photos, or press **Add photos**. JPG, PNG and HEIC all work.
 2. Review them in date order. Press **×** to leave one out, or change a date to move a photo.
-3. Choose a **Format**, press **Make video**, watch it, and press **Download MP4**.
+3. Choose **Videos** (per year, quarter or month) and a **Format**, press **Make video**, watch each one, and
+   download it.
 
 Photos and settings are kept in `~/CutoutRecap`. For a new year, start a fresh project folder:
 
@@ -80,7 +85,14 @@ cutout-recap --project ~/Recaps/2027
 cutout-recap make ~/Pictures/2026 -o recap-2026.mp4 --format ig-reel --gif recap-2026.gif
 ```
 
-Options: `--format` picks the size (`cutout-recap formats` lists them; default `ig-post`), `--no-stamp` leaves out the date stamp, and `--beat 10` slows it down (frames per step at 24 fps; default 7).
+Split a year into quarters or months with `--split`; the period is added to each file name:
+
+```bash
+cutout-recap make ~/Pictures/2026 -o recap.mp4 --split quarter   # recap-2026-Q1.mp4 … recap-2026-Q4.mp4
+cutout-recap make ~/Pictures/2026 -o recap.mp4 --split month     # recap-2026-01.mp4 … recap-2026-12.mp4
+```
+
+Options: `--split` is `year` (default), `quarter` or `month`, `--format` picks the size (`cutout-recap formats` lists them; default `ig-post`), `--no-stamp` leaves out the date stamp, and `--beat 10` slows it down (frames per step at 24 fps; default 7).
 
 ### Try the demo photos
 
@@ -121,7 +133,8 @@ All code here was written for this project; the date stamp is drawn from simple 
 1. Each photo is turned upright and its date taken is read from EXIF.
 2. A subject mask is made: Apple Vision's foreground instance mask on macOS 14+, or rembg elsewhere.
    Masks covering under 1% of the photo count as "no subject".
-3. Each photo is fitted to the chosen format. Photos are sorted by date. For each one, the video shows the photo, then the next photo's subject
+3. Each photo is fitted to the chosen format. Photos are sorted by date and grouped by year, quarter or month,
+   one video per group. For each one, the video shows the photo, then the next photo's subject
    pasted over it, then the next photo. The date stamp always matches the background photo.
 4. Frames are streamed into FFmpeg and encoded as H.264.
 
